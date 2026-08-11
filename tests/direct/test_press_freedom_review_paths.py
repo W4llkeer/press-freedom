@@ -3,7 +3,7 @@ import json
 import re
 
 
-CONTRACT = "backend/press-freedom.py"
+CONTRACT = "press-freedom.py"
 
 
 def sha(text: str) -> str:
@@ -36,6 +36,15 @@ def mock_count(direct_vm, count: int) -> None:
             "rationale": f"{count} independent corroborating items",
         }),
     )
+
+
+def address_hex(addr) -> str:
+    if hasattr(addr, "as_hex"):
+        return addr.as_hex
+    if isinstance(addr, bytes):
+        return "0x" + addr.hex()
+    text = str(addr)
+    return text if text.startswith("0x") else "0x" + text
 
 
 def test_unclear_is_not_published_as_confirmed_alert(direct_vm, direct_deploy, direct_alice):
@@ -85,6 +94,7 @@ def test_appeal_supersedes_prior_alert_and_aggregate_contribution(direct_vm, dir
 
     appeal_url = "https://example.org/press-appeal.txt"
     appeal_body = "The alleged shutdown notice is withdrawn by the court record; no independent corroboration remains."
+    direct_vm.clear_mocks()
     mock_source(direct_vm, appeal_url, appeal_body)
 
     contract.appeal(incident_id, manifest(appeal_url, appeal_body, "appeal evidence replaces the prior source"))
@@ -95,6 +105,8 @@ def test_appeal_supersedes_prior_alert_and_aggregate_contribution(direct_vm, dir
     assert contract.newsroom_stats()["confirmed_count"] == 0
     assert contract.newsroom_stats()["flagged_count"] == 0
 
+    direct_vm.clear_mocks()
+    mock_source(direct_vm, appeal_url, appeal_body)
     mock_count(direct_vm, 0)
     contract.investigate(incident_id)
     contract.screen(incident_id)
@@ -123,3 +135,18 @@ def test_wrong_source_hash_is_rejected_before_ai(direct_vm, direct_deploy, direc
     incident_id = contract.file_incident("Examplestan", "Daily Signal", "hash check", manifest(url, claimed))
     with direct_vm.expect_revert("source_hash_mismatch"):
         contract.investigate(incident_id)
+
+
+def test_reporter_index_accepts_browser_address_string(direct_vm, direct_deploy, direct_alice):
+    contract = direct_deploy(CONTRACT)
+    direct_vm.sender = direct_alice
+
+    url = "https://example.org/press-reporter-index.txt"
+    body = "Independent record for reporter index coverage."
+    mock_source(direct_vm, url, body)
+
+    incident_id = contract.file_incident("Examplestan", "Daily Signal", "reporter index", manifest(url, body))
+    rows = contract.list_incidents_by_reporter(address_hex(direct_alice))
+
+    assert len(rows) == 1
+    assert rows[0]["incident_id"] == incident_id

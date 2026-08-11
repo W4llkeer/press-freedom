@@ -1,34 +1,17 @@
-# dependencies / build output
 node_modules/
+**/node_modules/
 dist/
-build/
-out/
-.next/
-.vite/
+**/dist/
 .vite_cache/
-*.tsbuildinfo
-
-# env
+**/.vite_cache/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.log
+**/*.log
+*.local
 .env
 .env.*
-.env.local
-.env.*.local
-!.env.example
-
-# security
-artifacts/
-keys.json
 *.key
-wallet*.json
-secrets*
-
-# python
-__pycache__/
-*.pyc
-.pytest_cache/
-
-# deploy services / os / logs
-.vercel/
-*.log
 .DS_Store
 Thumbs.db

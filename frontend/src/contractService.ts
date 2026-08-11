@@ -1,5 +1,5 @@
 import { createClient, createAccount } from "genlayer-js";
-import { testnetBradbury } from "genlayer-js/chains";
+import { studionet } from "genlayer-js/chains";
 import { TransactionStatus } from "genlayer-js/types";
 import { CONTRACT_ADDRESS, GENLAYER_NETWORK } from "./chain";
 
@@ -81,12 +81,12 @@ export interface Thresholds {
 
 let _read: ReturnType<typeof createClient> | null = null;
 function readClient() {
-  if (!_read) _read = createClient({ chain: testnetBradbury, account: createAccount() });
+  if (!_read) _read = createClient({ chain: studionet, account: createAccount() });
   return _read;
 }
 
 function writeClient(account: Hex) {
-  return createClient({ chain: testnetBradbury, account });
+  return createClient({ chain: studionet, account });
 }
 
 function num(v: unknown): number {

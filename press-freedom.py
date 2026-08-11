@@ -176,6 +176,14 @@ def _blurb(value, n: int) -> str:
     return s[:n]
 
 
+def _as_address(value) -> Address:
+    if isinstance(value, bytes):
+        return Address(bytes(value))
+    if hasattr(value, "as_bytes"):
+        return Address(value.as_bytes)
+    return Address(value)
+
+
 def _slug(text: str, n: int = 24) -> str:
     try:
         return hashlib.sha256(("press!" + text).encode("utf-8", "ignore")).hexdigest()[:n]
@@ -867,8 +875,8 @@ class PressFreedom(gl.Contract):
         return out
 
     @gl.public.view
-    def list_incidents_by_reporter(self, reporter: Address) -> list:
-        bucket = self.by_reporter.get(reporter)
+    def list_incidents_by_reporter(self, reporter: str) -> list:
+        bucket = self.by_reporter.get(_as_address(reporter))
         if bucket is None:
             return []
         out = []
