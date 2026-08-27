@@ -5,8 +5,8 @@ export const GENLAYER_CHAIN_ID = 61999;
 export const GENLAYER_RPC_URL = "https://studio.genlayer.com/api";
 export const GENLAYER_EXPLORER_URL = "https://explorer-studio.genlayer.com";
 
-// Deployed (root-contract test fix) PressFreedom contract on StudioNet.
-export const CONTRACT_ADDRESS = "0x8e8883A078A168C3a935475402Cb3888a6bEDE66" as const;
+// Deployed authority-bound multi-source PressFreedom contract on StudioNet.
+export const CONTRACT_ADDRESS = "0xe5d699873025d2C279C077eFe056F262529CF95d" as const;
 
 // genlayer-js network alias for client.connect(...) and the chains export.
 export const GENLAYER_NETWORK = "studionet" as const;

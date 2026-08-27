@@ -232,7 +232,11 @@ export async function listEvidenceKinds(): Promise<any[]> {
   return Array.isArray(list) ? list : [];
 }
 
-// --- writes (all 5 lifecycle methods) -------------------------------------
+// --- writes ---------------------------------------------------------------
+
+export function registerPublisher(account: Hex, publisherId: string, allowedHost: string): Promise<string> {
+  return send(account, "register_publisher", [publisherId, allowedHost]);
+}
 
 export function fileIncident(
   account: Hex,

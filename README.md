@@ -5,14 +5,14 @@ On-chain press-freedom incident desk powered by GenLayer.
 Live: https://w4llkeer.github.io/press-freedom/
 App route: https://w4llkeer.github.io/press-freedom/app/
 
-A reporter files an alleged violation against a media outlet in a jurisdiction. The report must point to retrievable source material with a SHA-256 digest. GenLayer validators fetch that source, verify the digest, count distinct corroborating items, and store the verdict on-chain.
+A reporter files an alleged violation against a media outlet in a jurisdiction. A report now requires at least two separately retrievable sources from distinct registered publishers and hosts. GenLayer validators fetch every source, verify its SHA-256 and publisher-host binding, and agree on the consequential evidence record before storing a verdict.
 
 ## Desk overview
 
 | detail | value |
 |---|---|
 | station | WORLD MONITOR |
-| contract | `0x8e8883A078A168C3a935475402Cb3888a6bEDE66` |
+| contract | `0xe5d699873025d2C279C077eFe056F262529CF95d` |
 | chain | GenLayer StudioNet `61999` |
 | source | `press-freedom.py` |
 | frontend | React 18 / Vite / standard EIP-1193 wallet connection / Vanta.js |
@@ -43,21 +43,35 @@ The desk never accepts jumps or backward moves. Appeals trigger stricter LLM scr
 
 ### `file_incident(jurisdiction, outlet, violation_label, evidence_bundle) -> u32`
 
-Opens a new incident in `FILED` phase and returns the incident id. `evidence_bundle` is a JSON manifest, not free-form evidence text:
+Opens a new incident in `FILED` phase and returns the incident id. `evidence_bundle` is a multi-source JSON manifest, not free-form evidence text:
 
 ```json
 {
-  "source_url": "https://example.org/verified-source.txt",
-  "source_sha256": "64 lowercase hex characters",
-  "summary": "Short reporter summary of what the source supports",
-  "kind": "NEWS_REPORT",
-  "authority": "source publisher or authority"
+  "summary": "Short reporter summary",
+  "sources": [
+    {
+      "publisher_id": "independent-newsroom",
+      "source_url": "https://newsroom.example/record.txt",
+      "source_sha256": "64 lowercase hex characters",
+      "kind": "NEWS_REPORT",
+      "summary": "What this source independently supports"
+    },
+    {
+      "publisher_id": "court-registry",
+      "source_url": "https://court.example/order.json",
+      "source_sha256": "64 lowercase hex characters",
+      "kind": "OFFICIAL_DOCUMENT",
+      "summary": "Independent registry record"
+    }
+  ]
 }
 ```
 
+`register_publisher(publisher_id, allowed_host)` is manager-only. It binds the publisher identity to the host validators are allowed to fetch. Duplicate publisher IDs, hosts, or digests inside a bundle are rejected.
+
 ### `investigate(incident_id)`
 
-Runs GenLayer validator consensus over the authenticated source path. Validators fetch `source_url`, verify `source_sha256`, then count distinct independent corroborating items and classify each evidence kind.
+Runs GenLayer consensus over all authenticated source paths. Validators re-fetch each URL and compare publisher ID, host, URL, digest, corroboration decision, and evidence kind. The agreed records are exposed through `get_evidence_sources`.
 
 ### `screen(incident_id)`
 
@@ -86,6 +100,8 @@ Only the original reporter can appeal a resolved case. `extra_evidence` is anoth
 - `get_incident`
 - `get_incident_card`
 - `get_evidence`
+- `get_evidence_sources`
+- `get_publisher`
 - `get_jurisdiction_roll`
 - `get_outlet_roll`
 - `list_incidents_by_jurisdiction`
@@ -119,3 +135,5 @@ Direct tests cover:
 - UNCLEAR verdicts remain separate from confirmed public alerts.
 - Appeals supersede prior alert and aggregate contributions.
 - Wrong source hashes are rejected before AI adjudication.
+- Duplicate or unregistered publishers cannot enter consensus.
+- Every validator-agreed source record remains queryable by incident.

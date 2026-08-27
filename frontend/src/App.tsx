@@ -5,6 +5,7 @@ import {
   screen as screenIncident,
   publishAlert,
   appeal,
+  registerPublisher,
   getIncidentCard,
   getEvidence,
   newsroomStats,
@@ -27,7 +28,7 @@ import { CONTRACT_ADDRESS, GENLAYER_CHAIN_ID, GENLAYER_EXPLORER_URL } from "./ch
 import { useStandardWallet } from "./wallet";
 
 type Hex = `0x${string}`;
-type Busy = null | "file" | "investigate" | "screen" | "publish" | "appeal" | "load";
+type Busy = null | "publisher" | "file" | "investigate" | "screen" | "publish" | "appeal" | "load";
 
 interface WireAlert {
   seq: number;
@@ -171,12 +172,20 @@ async function sha256Hex(text: string): Promise<string> {
   return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function evidenceManifest(sourceUrl: string, sourceSha256: string, summary: string, kind = "NEWS_REPORT") {
+function evidenceManifest(
+  sources: Array<{ publisherId: string; sourceUrl: string; sourceSha256: string }>,
+  summary: string,
+  kind = "NEWS_REPORT",
+) {
   return JSON.stringify({
-    source_url: sourceUrl.trim(),
-    source_sha256: sourceSha256.trim().toLowerCase(),
     summary: summary.trim(),
-    kind,
+    sources: sources.map((source) => ({
+      publisher_id: source.publisherId.trim().toLowerCase(),
+      source_url: source.sourceUrl.trim(),
+      source_sha256: source.sourceSha256.trim().toLowerCase(),
+      summary: `${source.publisherId.trim()} independent source record`,
+      kind,
+    })),
   });
 }
 
@@ -190,11 +199,22 @@ export function App() {
   const [violation, setViolation] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
   const [sourceSha, setSourceSha] = useState("");
+  const [publisherId, setPublisherId] = useState("");
+  const [sourceUrl2, setSourceUrl2] = useState("");
+  const [sourceSha2, setSourceSha2] = useState("");
+  const [publisherId2, setPublisherId2] = useState("");
   const [bundle, setBundle] = useState("");
   const [sourceDraft, setSourceDraft] = useState("");
+  const [sourceDraft2, setSourceDraft2] = useState("");
+  const [registryPublisher, setRegistryPublisher] = useState("");
+  const [registryHost, setRegistryHost] = useState("");
   const [extra, setExtra] = useState("");
   const [appealSourceUrl, setAppealSourceUrl] = useState("");
   const [appealSourceSha, setAppealSourceSha] = useState("");
+  const [appealPublisher, setAppealPublisher] = useState("");
+  const [appealSourceUrl2, setAppealSourceUrl2] = useState("");
+  const [appealSourceSha2, setAppealSourceSha2] = useState("");
+  const [appealPublisher2, setAppealPublisher2] = useState("");
   const [trackId, setTrackId] = useState("0");
 
   const [card, setCard] = useState<IncidentCard | null>(null);
@@ -242,7 +262,10 @@ export function App() {
     if (!addr) return;
     setBusy("file"); setError(""); setNotice("");
     try {
-      const manifest = evidenceManifest(sourceUrl, sourceSha, bundle, "NEWS_REPORT");
+      const manifest = evidenceManifest([
+        { publisherId, sourceUrl, sourceSha256: sourceSha },
+        { publisherId: publisherId2, sourceUrl: sourceUrl2, sourceSha256: sourceSha2 },
+      ], bundle, "NEWS_REPORT");
       await fileIncident(addr, jurisdiction.trim(), outlet.trim(), violation.trim(), manifest);
       const s = await newsroomStats();
       setStats(s);
@@ -252,6 +275,17 @@ export function App() {
       await refreshStats();
       loadWire(addr);
       setNotice("Filed on-chain as incident #" + newId + ". Now run Investigate, then Screen.");
+    } catch (e) { setError(errMsg(e)); }
+    finally { setBusy(null); }
+  }
+
+  async function onRegisterPublisher() {
+    if (!addr) return;
+    setBusy("publisher"); setError(""); setNotice("");
+    try {
+      await registerPublisher(addr, registryPublisher.trim(), registryHost.trim());
+      setNotice(`Publisher ${registryPublisher.trim()} registered for ${registryHost.trim()}.`);
+      setRegistryPublisher(""); setRegistryHost("");
     } catch (e) { setError(errMsg(e)); }
     finally { setBusy(null); }
   }
@@ -273,7 +307,10 @@ export function App() {
     if (!addr || !card) return;
     setBusy("appeal"); setError(""); setNotice("");
     try {
-      const manifest = evidenceManifest(appealSourceUrl || sourceUrl, appealSourceSha || sourceSha, extra.trim(), "NEWS_REPORT");
+      const manifest = evidenceManifest([
+        { publisherId: appealPublisher, sourceUrl: appealSourceUrl, sourceSha256: appealSourceSha },
+        { publisherId: appealPublisher2, sourceUrl: appealSourceUrl2, sourceSha256: appealSourceSha2 },
+      ], extra.trim(), "NEWS_REPORT");
       await appeal(addr, card.incidentId, manifest);
       setExtra("");
       setAppealSourceUrl("");
@@ -346,6 +383,11 @@ export function App() {
     !!outlet.trim() &&
     sourceUrl.trim().startsWith("https://") &&
     /^[a-fA-F0-9]{64}$/.test(sourceSha.trim()) &&
+    publisherId.trim().length >= 3 &&
+    sourceUrl2.trim().startsWith("https://") &&
+    /^[a-fA-F0-9]{64}$/.test(sourceSha2.trim()) &&
+    publisherId2.trim().length >= 3 &&
+    publisherId.trim().toLowerCase() !== publisherId2.trim().toLowerCase() &&
     bundle.trim().length >= 8 &&
     !busy;
   const v = card?.verdict || "";
@@ -408,6 +450,15 @@ export function App() {
           </div>
         </section>
 
+        <section className="pf-track">
+          <label>Publisher authority registry (manager)</label>
+          <input value={registryPublisher} onChange={(e) => setRegistryPublisher(e.target.value)} placeholder="publisher-id" />
+          <input value={registryHost} onChange={(e) => setRegistryHost(e.target.value)} placeholder="publisher.example" />
+          <button className="wchip" type="button" onClick={onRegisterPublisher} disabled={!isConnected || !!busy || registryPublisher.trim().length < 3 || !registryHost.trim()}>
+            {busy === "publisher" ? "Registering…" : "Register publisher"}
+          </button>
+        </section>
+
         {/* file form */}
         <form className="pf-file" onSubmit={(e) => { e.preventDefault(); if (canFile) onFile(); }}>
           <div className="pf-row">
@@ -426,13 +477,36 @@ export function App() {
           </div>
           <div className="pf-row">
             <div className="con-cell">
-              <label htmlFor="pf-source">Evidence source URL</label>
+              <label htmlFor="pf-publisher">Publisher identity 1</label>
+              <input id="pf-publisher" value={publisherId} onChange={(e) => setPublisherId(e.target.value)} placeholder="independent-newsroom" />
+            </div>
+            <div className="con-cell">
+              <label htmlFor="pf-source">Evidence source URL 1</label>
               <input id="pf-source" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://example.org/verified-incident-report.txt" />
             </div>
             <div className="con-cell">
-              <label htmlFor="pf-sha">Source SHA-256</label>
+              <label htmlFor="pf-sha">Source SHA-256 1</label>
               <input id="pf-sha" value={sourceSha} onChange={(e) => setSourceSha(e.target.value)} placeholder="64 lowercase hex characters" />
             </div>
+          </div>
+          <div className="pf-row">
+            <div className="con-cell">
+              <label htmlFor="pf-publisher-2">Publisher identity 2</label>
+              <input id="pf-publisher-2" value={publisherId2} onChange={(e) => setPublisherId2(e.target.value)} placeholder="independent-monitor" />
+            </div>
+            <div className="con-cell">
+              <label htmlFor="pf-source-2">Evidence source URL 2</label>
+              <input id="pf-source-2" value={sourceUrl2} onChange={(e) => setSourceUrl2(e.target.value)} placeholder="https://monitor.example/verified-record.txt" />
+            </div>
+            <div className="con-cell">
+              <label htmlFor="pf-sha-2">Source SHA-256 2</label>
+              <input id="pf-sha-2" value={sourceSha2} onChange={(e) => setSourceSha2(e.target.value)} placeholder="64 lowercase hex characters" />
+            </div>
+          </div>
+          <div className="con-cell">
+            <label htmlFor="pf-draft-2">Optional: paste source 2 text to compute SHA-256</label>
+            <textarea id="pf-draft-2" rows={3} value={sourceDraft2} onChange={(e) => setSourceDraft2(e.target.value)} placeholder="Paste the exact second source text." />
+            <button className="wchip" type="button" disabled={!sourceDraft2.trim()} onClick={async () => setSourceSha2(await sha256Hex(sourceDraft2))}>Hash source 2</button>
           </div>
           <div className="con-cell">
             <label htmlFor="pf-draft">Optional: paste source text to compute SHA-256 locally</label>
@@ -461,7 +535,7 @@ export function App() {
               onChange={(e) => setBundle(e.target.value)}
               placeholder="Short summary of what the authenticated source is supposed to corroborate."
             />
-            <span className="pf-hint">Validators fetch the URL and verify the SHA-256 before the AI investigation. The summary alone is never accepted.</span>
+            <span className="pf-hint">Validators fetch both registered publisher sources separately, verify each SHA-256 and agree on every evidence record. Reporter prose alone is never accepted.</span>
           </div>
           <div className="con-go">
             <button className="run" type="submit" disabled={!canFile}>{busy === "file" ? "Filing\u2026" : "File incident"}</button>
@@ -524,12 +598,16 @@ export function App() {
                   <span className="con-note">
                     {card.verdict === VERDICT.CONFIRMED ? "Confirmed & flagged." : card.verdict === VERDICT.UNSUBSTANTIATED ? "Cleared." : "Unclear, not a confirmed violation."} Appeal with a new verified source:
                   </span>
+                  <input className="pf-appeal-in" value={appealPublisher} onChange={(e) => setAppealPublisher(e.target.value)} placeholder="appeal publisher 1" />
                   <input className="pf-appeal-in" value={appealSourceUrl} onChange={(e) => setAppealSourceUrl(e.target.value)} placeholder="https://example.org/appeal-source.txt" />
                   <input className="pf-appeal-in" value={appealSourceSha} onChange={(e) => setAppealSourceSha(e.target.value)} placeholder="appeal source SHA-256" />
+                  <input className="pf-appeal-in" value={appealPublisher2} onChange={(e) => setAppealPublisher2(e.target.value)} placeholder="appeal publisher 2" />
+                  <input className="pf-appeal-in" value={appealSourceUrl2} onChange={(e) => setAppealSourceUrl2(e.target.value)} placeholder="https://monitor.example/appeal-source.txt" />
+                  <input className="pf-appeal-in" value={appealSourceSha2} onChange={(e) => setAppealSourceSha2(e.target.value)} placeholder="second appeal source SHA-256" />
                   <textarea className="pf-appeal-in" rows={2} value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="Summary of the additional retrievable evidence\u2026" />
                   <button
                     className="run"
-                    disabled={!!busy || !extra.trim() || !((appealSourceUrl || sourceUrl).trim().startsWith("https://")) || !/^[a-fA-F0-9]{64}$/.test((appealSourceSha || sourceSha).trim())}
+                    disabled={!!busy || !extra.trim() || appealPublisher.trim().length < 3 || appealPublisher2.trim().length < 3 || !appealSourceUrl.trim().startsWith("https://") || !appealSourceUrl2.trim().startsWith("https://") || !/^[a-fA-F0-9]{64}$/.test(appealSourceSha.trim()) || !/^[a-fA-F0-9]{64}$/.test(appealSourceSha2.trim())}
                     onClick={onAppeal}
                   >
                     {busy === "appeal" ? "Appealing\u2026" : "Appeal"}
